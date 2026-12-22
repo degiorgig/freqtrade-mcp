@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.13"]
+        python-version: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -19,27 +19,18 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
-          pip install -e ".[dev]"
+          python -m pip install uv
+          uv sync --locked --extra dev --python "${{ matrix.python-version }}"
+          uv pip check --python .venv/bin/python
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Lint
         run: |
           ruff check src/ tests/
           ruff format --check src/ tests/
       - name: Type check
         run: mypy src/
-      - name: Test
-        run: pytest
-      # freqtrade declares scipy only under its "hyperopt" extra, while
-      # freqtrade.data.metrics imports it unconditionally — so on a stock
-      # install the strategy interface cannot be imported and every
-      # integration test silently skips. Install the extra and run them for
-      # real: they are the only tests that exercise the live package.
-      - name: Install freqtrade extras for integration tests
-        run: pip install "freqtrade[hyperopt]"
-      - name: Integration tests
+      - name: Test including real Freqtrade and MCP stdio
         run: |
-          set -o pipefail
-          pytest -m integration --no-cov -q | tee result.txt
-          grep -qE "[0-9]+ passed" result.txt || {
-            echo "::error::Integration tests did not run - freqtrade is not importable."
-            exit 1
-          }
+          # Fail explicitly if the integration modules would skip during collection.
+          python -c "from freqtrade.strategy.interface import IStrategy"
+          pytest -rs

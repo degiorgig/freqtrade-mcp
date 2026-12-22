@@ -9,6 +9,7 @@ Run them explicitly with:  pytest -m integration
 """
 
 import sys
+from importlib.resources import files
 
 import pytest
 
@@ -22,6 +23,7 @@ from freqtrade_mcp.introspection import (
     search_codebase,
 )
 from freqtrade_mcp.models import SymbolSearchResult
+from freqtrade_mcp.strategy_checks import check_strategy
 from freqtrade_mcp.symbols import build_symbol_index
 
 pytestmark = pytest.mark.integration
@@ -35,6 +37,16 @@ pytest.importorskip(
 
 class TestRealIStrategy:
     """Introspection against the real IStrategy class."""
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["sample_strategy.py", "FreqaiExampleStrategy.py", "FreqaiExampleHybridStrategy.py"],
+    )
+    def test_installed_strategy_examples(self, filename: str) -> None:
+        """Ensure examples bundled with the installed package pass the static checks."""
+        source = files("freqtrade").joinpath("templates", filename).read_text(encoding="utf-8")
+        report = check_strategy(source, None, "validate")
+        assert report["valid"], report["findings"]
 
     def test_istrategy_loads(self) -> None:
         """The real IStrategy class should be importable."""

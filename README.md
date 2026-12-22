@@ -33,12 +33,12 @@ Agents should prefer documented public APIs and avoid relying on undocumented Fr
 ## Security
 
 - **Read-only**: No trading, no exchange connections, no side effects
-- **Input validation**: All LLM inputs use strict allow-lists and length limits;
-  code search accepts only glob-style patterns built from escaped literals
-- **No eval/exec**: Only uses Python's `inspect` and `ast` modules
+- **Input validation**: Symbol search accepts bounded glob patterns. Submit
+  redacted strategy text and JSON objects without credentials.
+- **No eval/exec**: Strategy analysis parses text with Python's `ast` module
 - **No import side effects in search**: symbol search parses source with `ast`
   rather than importing it, so no third-party module-level code runs
-- **Namespace restricted**: Only inspects `freqtrade.*` modules
+- **Restricted introspection**: Freqtrade APIs and TA-Lib indicator metadata
 - **stdio transport**: Local-only, no network exposure
 
 ## Requirements
@@ -158,6 +158,31 @@ FREQTRADE_DOCS_PATH=/path/to/freqtrade/docs freqtrade-mcp
 | `freqtrade_list_docs` | List available documentation topics |
 | `freqtrade_search_docs` | Full-text search across all documentation |
 | `freqtrade_get_doc` | Read a documentation page, or one section of it |
+| `freqtrade_validate_strategy` | Check v3 methods, returns, overrides and callback signatures |
+| `freqtrade_check_compatibility` | Check declared callbacks, legacy names, conflicts and interface version |
+| `freqtrade_analyze_strategy` | Flag possible future data access in vectorized methods |
+| `freqtrade_validate_config` | Check a JSON object against the installed Freqtrade schema |
+| `freqtrade_get_method_source` | Read public IStrategy source by method name with pagination |
+| `freqtrade_get_indicator_info` | Look up TA-Lib inputs, defaults, outputs and lookback |
+| `freqtrade_health_check` | Probe installed versions, strategy imports, schema, TA-Lib and docs |
+
+### Checking a strategy
+
+Pass Python text in `source` (up to 100,000 characters). Select a direct
+`IStrategy` subclass with `class_name` if there are several. Validation assumes
+a self-contained v3 strategy. Inherited implementations, decorators and dynamic
+code can affect runtime behavior. A report with `valid: true` can still have
+warnings. Inspect `findings` for severity, line and rule, and check `truncated`
+when more than 50 issues exist. Negative shifts, centered windows, absolute
+row access, backfilling and whole-series aggregates are heuristics. Confirm
+findings with Freqtrade's lookahead analysis and backtests.
+
+For a partial configuration, call `freqtrade_validate_config` with
+`{"mode":"fragment","config":{"stoploss":-0.1}}`. The default `minimal`
+profile and the `trade` and `backtest` profiles apply Freqtrade's required keys
+to the supplied object. Provide the effective configuration after merging
+defaults. Unknown top-level keys are listed separately. The tool performs
+schema checks only, without running the bot or loading files.
 
 ## Configuration
 
@@ -180,6 +205,31 @@ If not set, the server starts normally but documentation tools will return a gui
 
 ## Development
 
+For a reproducible development environment, use a dedicated checkout with
+`uv`. The project pins Python 3.14 for development and tests both 3.13 and 3.14.
+
+```bash
+uv sync --locked --extra dev --managed-python
+uv run --locked --extra dev pytest
+```
+
+To install matching guides for the locked Freqtrade 2026.6 release, run once
+from the project root and configure your MCP client with the absolute docs path.
+
+```bash
+git clone --depth 1 --branch 2026.6 --sparse https://github.com/freqtrade/freqtrade.git .venv/share/freqtrade-2026.6
+git -C .venv/share/freqtrade-2026.6 sparse-checkout set docs
+git -C .venv/share/freqtrade-2026.6 sparse-checkout add --skip-checks freqtrade/__init__.py
+export FREQTRADE_DOCS_PATH="$PWD/.venv/share/freqtrade-2026.6/docs"
+```
+
+The server reads the adjacent Freqtrade version marker as text. If a configured
+checkout has a different version, it prefers a matching local copy under
+`<environment>/share/freqtrade-<version>/docs`. Otherwise it keeps the configured
+guides and reports the mismatch. Standalone guides have an unknown version.
+
+For development with pip in an existing environment:
+
 ```bash
 # Install dev dependencies
 pip install -e ".[dev]"
@@ -189,7 +239,7 @@ pytest
 
 # Run only the smoke tests against a real freqtrade installation
 # (skipped automatically when freqtrade is not importable)
-pytest -m integration
+pytest -m integration --no-cov
 
 # Lint
 ruff check src/ tests/

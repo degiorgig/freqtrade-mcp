@@ -52,13 +52,22 @@ STRATEGY_CALLBACKS: Final[tuple[str, ...]] = (
     "custom_exit_price",
     "custom_entry_price",
     "custom_stoploss",
+    "custom_roi",
+    "check_entry_timeout",
+    "check_exit_timeout",
     "confirm_trade_entry",
     "confirm_trade_exit",
     "adjust_trade_position",
     "adjust_entry_price",
     "leverage",
     "order_filled",
-    "protection_space",
+    "adjust_exit_price",
+    "adjust_order_price",
+    "plot_annotations",
+    "feature_engineering_expand_all",
+    "feature_engineering_expand_basic",
+    "feature_engineering_standard",
+    "set_freqai_targets",
 )
 
 # Known DataFrame column contexts
@@ -126,5 +135,6 @@ SERVER_NAME: Final[str] = "freqtrade-mcp"
 SERVER_DESCRIPTION: Final[str] = (
     "Read-only MCP server for Freqtrade codebase introspection. "
     "Helps LLMs write better Freqtrade strategy code by providing access to "
-    "method signatures, docstrings, type hints, enums, and configuration schemas."
+    "method signatures, source, TA-Lib metadata, static strategy checks and "
+    "configuration validation. Submit only redacted inputs."
 )

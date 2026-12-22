@@ -6,6 +6,9 @@ Loads and caches markdown content with TTL-based expiration.
 
 import logging
 import os
+import re
+import sys
+from importlib.metadata import version
 from pathlib import Path
 
 from freqtrade_mcp.cache import ttl_cache
@@ -32,11 +35,25 @@ logger = logging.getLogger(__name__)
 _SCAN_SUBDIRS: tuple[str, ...] = ("commands", "includes")
 
 
+def docs_version(path: Path) -> str | None:
+    """Read a checkout's release marker as text without importing the checkout."""
+    marker = path.parent / "freqtrade" / "__init__.py"
+    if marker.is_symlink() or marker.parent.is_symlink():
+        return None
+    try:
+        with marker.open(encoding="utf-8") as stream:
+            source = stream.read(4096)
+    except (OSError, UnicodeError):
+        return None
+    match = re.search(r"""^__version__\s*=\s*["']([\w.+-]+)["']""", source, re.M)
+    return match[1] if match else None
+
+
 def _discover_docs_path() -> Path | None:
     """Discover the freqtrade documentation directory.
 
-    Checks ``FREQTRADE_DOCS_PATH`` env var. If not set or invalid,
-    returns None and logs a warning.
+    Prefer a matching local release over a known mismatched checkout.
+    Standalone docs without a release marker remain usable.
 
     Returns:
         Path to the docs directory, or None if not found.
@@ -51,8 +68,17 @@ def _discover_docs_path() -> Path | None:
 
     p = Path(env_path)
     if p.is_dir() and any(p.glob("*.md")):
-        logger.info("Using documentation configured by %s", ENV_DOCS_PATH)
-        return p.resolve()
+        p = p.resolve()
+        release = docs_version(p)
+        if release and release != (installed := version("freqtrade")):
+            local = Path(sys.prefix) / "share" / f"freqtrade-{installed}" / "docs"
+            if docs_version(local) == installed and any(local.glob("*.md")):
+                logger.info("Using local documentation matching Freqtrade %s", installed)
+                return local.resolve()
+            logger.warning(
+                "Documentation version %s differs from Freqtrade %s", release, installed
+            )
+        return p
 
     logger.warning(
         "%s is set but does not point to a directory containing markdown files.",

@@ -34,6 +34,13 @@ from freqtrade_mcp.constants import (
     SERVER_DESCRIPTION,
     SERVER_NAME,
 )
+from freqtrade_mcp.diagnostics import (
+    ConfigMode,
+    health_check,
+    indicator_info,
+    method_source,
+    validate_config,
+)
 from freqtrade_mcp.docs import get_doc, list_docs, search_docs
 from freqtrade_mcp.exceptions import VersionError
 from freqtrade_mcp.introspection import (
@@ -61,6 +68,7 @@ from freqtrade_mcp.models import (
     SearchCodebaseInput,
     SearchDocsInput,
 )
+from freqtrade_mcp.strategy_checks import MAX_SOURCE, check_strategy
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +104,84 @@ async def _run_sync[T](func: Callable[..., T], /, *args: Any, **kwargs: Any) -> 
 
 
 # --- Tool Definitions ---
+
+StrategySource = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=MAX_SOURCE,
+        description="Redacted Python strategy source text, never a path.",
+    ),
+]
+StrategyName = Annotated[
+    str | None, Field(max_length=256, description="Select a direct IStrategy subclass.")
+]
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_validate_strategy(
+    source: StrategySource, class_name: StrategyName = None
+) -> dict[str, Any]:
+    """Check a v3 strategy for missing methods, returns and incompatible callbacks.
+
+    Parses source without executing it. Assumes a self-contained IStrategy subclass.
+    """
+    return await _run_sync(check_strategy, source, class_name, "validate")
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_check_compatibility(
+    source: StrategySource, class_name: StrategyName = None
+) -> dict[str, Any]:
+    """Check callbacks against installed IStrategy and flag legacy names and conflicts."""
+    return await _run_sync(check_strategy, source, class_name, "compatibility")
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_analyze_strategy(
+    source: StrategySource, class_name: StrategyName = None
+) -> dict[str, Any]:
+    """Flag potential lookahead in vectorized methods. Heuristics cannot prove absence of bias."""
+    return await _run_sync(check_strategy, source, class_name, "analyze")
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_validate_config(
+    config: Annotated[
+        dict[str, Any], Field(description="Redacted configuration object without credentials.")
+    ],
+    mode: ConfigMode = "minimal",
+) -> dict[str, Any]:
+    """Validate explicit JSON values against the installed schema. Use fragment for partial input.
+
+    Trade and backtest expect final keys after merging defaults and strategy settings.
+    Unknown top-level keys are reported separately. No defaults or files are loaded.
+    """
+    return await _run_sync(validate_config, config, mode)
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_get_method_source(
+    method_name: Annotated[str, Field(min_length=1, max_length=256)],
+    offset: Annotated[int, Field(ge=0, le=1000000)] = 0,
+    max_chars: Annotated[int, Field(ge=1, le=20000)] = 8000,
+) -> dict[str, Any]:
+    """Read installed public IStrategy method source. Resume with next_offset."""
+    return await _run_sync(method_source, method_name, offset, max_chars)
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_get_indicator_info(
+    name: Annotated[str, Field(min_length=1, max_length=64)],
+) -> dict[str, Any]:
+    """Get TA-Lib inputs, parameter defaults, outputs and lookback by name, e.g. RSI."""
+    return await _run_sync(indicator_info, name)
+
+
+@mcp.tool(annotations=_TOOL_ANNOTATIONS)
+async def freqtrade_health_check() -> dict[str, Any]:
+    """Report local versions, documentation alignment and capability checks."""
+    return await _run_sync(health_check)
 
 
 @mcp.tool(annotations=_TOOL_ANNOTATIONS)
