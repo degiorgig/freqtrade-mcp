@@ -494,7 +494,7 @@ def get_callback_info(callback_name: str) -> CallbackInfo:
     )
 
 
-def _load_config_properties() -> tuple[dict[str, dict[str, Any]], set[str]]:
+def load_config_schema() -> dict[str, Any]:
     """Load properties from the installed Freqtrade JSON schema.
 
     Freqtrade moved the schema module between supported releases, so both the
@@ -503,7 +503,7 @@ def _load_config_properties() -> tuple[dict[str, dict[str, Any]], set[str]]:
     installed version.
 
     Returns:
-        Tuple of property definitions and required property names.
+        The installed schema, including definitions needed for local references.
 
     Raises:
         IntrospectionError: If no supported schema module exposes CONF_SCHEMA.
@@ -527,16 +527,7 @@ def _load_config_properties() -> tuple[dict[str, dict[str, Any]], set[str]]:
             failures.append(f"'{module_path}.CONF_SCHEMA' has no properties mapping")
             continue
 
-        properties = {
-            name: definition
-            for name, definition in raw_properties.items()
-            if isinstance(name, str) and isinstance(definition, dict)
-        }
-        raw_required = schema.get("required", [])
-        if not isinstance(raw_required, list):
-            raw_required = []
-        required = {name for name in raw_required if isinstance(name, str)}
-        return properties, required
+        return schema
 
     detail = "; ".join(failures) if failures else "no schema module was available"
     msg = f"Cannot load the installed Freqtrade configuration schema: {detail}"
@@ -585,7 +576,15 @@ def get_config_schema(section: str | None = None) -> list[ConfigKey]:
     if section:
         validated_section = validate_filter_string(section, label="config section")
 
-    properties, required = _load_config_properties()
+    schema = load_config_schema()
+    properties = {
+        name: definition
+        for name, definition in schema["properties"].items()
+        if isinstance(name, str) and isinstance(definition, dict)
+    }
+    required = schema.get("required", [])
+    if not isinstance(required, list):
+        required = []
     config_keys: list[ConfigKey] = []
 
     for key, definition in sorted(properties.items()):

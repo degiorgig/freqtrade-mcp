@@ -31,21 +31,22 @@ freqtrade-mcp is designed to be resistant to common MCP attack vectors:
 - Module paths are validated against `^freqtrade(\.[A-Za-z_][A-Za-z0-9_]*)+$`
 - Documentation topic names are validated against `^[a-zA-Z0-9][a-zA-Z0-9_-]*(/[a-zA-Z0-9][a-zA-Z0-9_-]*)*$`
 - Documentation file paths are verified to be under the configured docs root via `Path.relative_to()`
-- Only `freqtrade.*` namespace is accessible for code introspection
+- Method source is restricted to public IStrategy functions from Freqtrade.
+- Indicator queries use the function list provided by the installed TA-Lib.
 - No arbitrary file reads or writes
 
 ### Information Leakage
 
 - Only exposes freqtrade's public API (no private/dunder methods)
 - Does not expose system internals, environment variables, or filesystem structure
-- Logging never includes sensitive data
-- Error messages are sanitized
+- Remove credentials before sharing input with any client. Schema reports
+  include field paths and constraints, omitting the submitted values.
 
 ### Code Injection
 
 - **No `eval()` or `exec()`** anywhere in the codebase
-- Uses only `inspect` and `ast` modules for introspection
-- All inputs are validated with strict allow-lists and length limits before use
+- Submitted strategies are parsed as bounded text without importing them.
+- Configurations are JSON objects with local schema references only.
 - Search accepts only glob-style patterns; literals are escaped before compiling,
   so callers cannot inject regular-expression operators or trigger ReDoS
 

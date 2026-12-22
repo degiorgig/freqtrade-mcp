@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Seven read-only tools for strategy and config validation, compatibility,
+  lookahead warnings, IStrategy source, TA-Lib metadata and health checks.
+- Locked uv development environment, Python 3.13/3.14 CI and a stdio client
+  test covering all 20 tools.
+
+### Fixed
+
+- Updated callback classification and removed the obsolete protection_space entry.
+- Prefer locally installed matching documentation when the configured checkout
+  differs from Freqtrade. Report missing, unknown or mismatched versions.
+
 ## [0.2.0] - 2026-08-08
 
 ### Changed (symbol search and documentation)
